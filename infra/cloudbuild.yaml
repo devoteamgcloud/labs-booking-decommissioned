@@ -1,0 +1,225 @@
+# Cloud Build pipeline: build the 4 Next.js apps, run the security gate, push to
+# Artifact Registry, and deploy to Cloud Run in us-central1, wiring
+# booking/flights/payments to Cloud SQL via the unix socket and each other via env vars.
+#
+# NOT RUN as part of this task — services are already verified locally. This file documents
+# a coherent, ready-to-submit pipeline. See infra/deploy.md for the manual gcloud walkthrough
+# and for how a preview/staging deploy supports the cybersec DAST-before-merge story.
+#
+# Submit with (see infra/deploy.md for full prerequisites):
+#   gcloud builds submit --config infra/cloudbuild.yaml \
+#     --substitutions=_REGION=us-central1,_AR_REPO=aa-labs,_INSTANCE_CONNECTION_NAME=YOUR_GCP_PROJECT_ID:us-central1:aa-labs-pg
+#
+# Trigger note: this file is meant to run on the DEFAULT/merge path (after the human merge
+# described in security/README.md), producing a real deploy. The cybersec DAST gate that
+# blocks the PR happens EARLIER, against a preview Cloud Run revision built from the PR
+# branch — see infra/deploy.md "Preview deploy for the cybersec DAST gate" for that separate,
+# pre-merge trigger. The `security-gate` step below is the SAST half of the same gate, kept
+# here too as defense-in-depth so a bad merge still can't reach Cloud Run undetected.
+
+# DATABASE_URL (postgres://airasia:<password>@/airasia?host=/cloudsql/<instance-connection-name>)
+# is NOT built inline here — Cloud Run env vars are literal strings, not shell-expanded, so the
+# password can't be spliced in at deploy time. Instead the full connection string lives in Secret
+# Manager as `aa-labs-database-url` and is mounted via --set-secrets below. See infra/deploy.md
+# "Create the DATABASE_URL secret" for the one-time `gcloud secrets create` step.
+substitutions:
+  _REGION: us-central1
+  _AR_REPO: aa-labs
+  _INSTANCE_CONNECTION_NAME: "YOUR_GCP_PROJECT_ID:us-central1:aa-labs-pg"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # ---------------------------------------------------------------------------------------
+  # 0. Install deps once (shared by the security gate and, via Docker layer cache, the
+  #    per-service builds below).
+  # ---------------------------------------------------------------------------------------
+  - id: install
+    name: node:20-slim
+    entrypoint: npm
+    args: ["ci"]
+
+  # ---------------------------------------------------------------------------------------
+  # 1. Security gate (SAST half — see security/README.md for the full SAST+DAST+threat-model
+  #    flow, which runs pre-merge against the PR). Fails the build on CRITICAL/HIGH findings,
+  #    i.e. blocks deploy if the concurrency defect (or a dependency CVE) is still present.
+  # ---------------------------------------------------------------------------------------
+  - id: security-gate
+    name: node:20-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        apt-get update -qq && apt-get install -qq -y jq postgresql-client >/dev/null
+        bash security/sast/run-sast.sh
+    waitFor: ["install"]
+
+  # ---------------------------------------------------------------------------------------
+  # 2. Build + push images for the 3 services + web. Each uses infra/Dockerfile with a
+  #    different WORKSPACE/PORT build-arg. Built from repo root (monorepo workspaces).
+  # ---------------------------------------------------------------------------------------
+  - id: build-flights
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - infra/Dockerfile
+      - --build-arg
+      - WORKSPACE=flights-service
+      - --build-arg
+      - PORT=3001
+      - -t
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/flights-service:${SHORT_SHA}"
+      - .
+    waitFor: ["security-gate"]
+
+  - id: build-booking
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - infra/Dockerfile
+      - --build-arg
+      - WORKSPACE=booking-service
+      - --build-arg
+      - PORT=3002
+      - -t
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/booking-service:${SHORT_SHA}"
+      - .
+    waitFor: ["security-gate"]
+
+  - id: build-payments
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - infra/Dockerfile
+      - --build-arg
+      - WORKSPACE=payments-service
+      - --build-arg
+      - PORT=3003
+      - -t
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/payments-service:${SHORT_SHA}"
+      - .
+    waitFor: ["security-gate"]
+
+  - id: build-web
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - infra/Dockerfile
+      - --build-arg
+      - WORKSPACE=web
+      - --build-arg
+      - PORT=3000
+      - -t
+      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/web:${SHORT_SHA}"
+      - .
+    waitFor: ["security-gate"]
+
+  - id: push-images
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/flights-service:${SHORT_SHA}"
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/booking-service:${SHORT_SHA}"
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/payments-service:${SHORT_SHA}"
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/web:${SHORT_SHA}"
+    waitFor: ["build-flights", "build-booking", "build-payments", "build-web"]
+
+  # ---------------------------------------------------------------------------------------
+  # 3. Deploy flights-service + payments-service first (no dependency on each other).
+  #    DATABASE_URL uses the Cloud SQL unix socket, mounted via --add-cloudsql-instances.
+  #    Password is read from Secret Manager (see infra/deploy.md for creating the secret) —
+  #    do not put credentials directly in this file.
+  # ---------------------------------------------------------------------------------------
+  - id: deploy-flights
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - flights-service
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/flights-service:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      - --add-cloudsql-instances=${_INSTANCE_CONNECTION_NAME}
+      - --set-secrets=DATABASE_URL=aa-labs-database-url:latest
+      - --allow-unauthenticated
+      - --quiet
+    waitFor: ["push-images"]
+
+  - id: deploy-payments
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - payments-service
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/payments-service:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      - --add-cloudsql-instances=${_INSTANCE_CONNECTION_NAME}
+      - --set-secrets=DATABASE_URL=aa-labs-database-url:latest
+      - --allow-unauthenticated
+      - --quiet
+    waitFor: ["push-images"]
+
+  # ---------------------------------------------------------------------------------------
+  # 4. Deploy booking-service: needs Cloud SQL (its own DB access) AND the just-deployed
+  #    flights/payments URLs, which are only known after step 3. Capture them with
+  #    `gcloud run services describe` and pass as env vars.
+  # ---------------------------------------------------------------------------------------
+  - id: deploy-booking
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        FLIGHTS_URL=$(gcloud run services describe flights-service --region=${_REGION} --format='value(status.url)')
+        PAYMENTS_URL=$(gcloud run services describe payments-service --region=${_REGION} --format='value(status.url)')
+        echo "FLIGHTS_URL=$${FLIGHTS_URL}"
+        echo "PAYMENTS_URL=$${PAYMENTS_URL}"
+        gcloud run deploy booking-service \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/booking-service:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --add-cloudsql-instances=${_INSTANCE_CONNECTION_NAME} \
+          --set-env-vars="FLIGHTS_URL=$${FLIGHTS_URL},PAYMENTS_URL=$${PAYMENTS_URL}" \
+          --set-secrets=DATABASE_URL=aa-labs-database-url:latest \
+          --allow-unauthenticated \
+          --quiet
+    waitFor: ["deploy-flights", "deploy-payments"]
+
+  # ---------------------------------------------------------------------------------------
+  # 5. Deploy web: needs all three service URLs (no direct Cloud SQL access).
+  # ---------------------------------------------------------------------------------------
+  - id: deploy-web
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        FLIGHTS_URL=$(gcloud run services describe flights-service --region=${_REGION} --format='value(status.url)')
+        BOOKING_URL=$(gcloud run services describe booking-service --region=${_REGION} --format='value(status.url)')
+        PAYMENTS_URL=$(gcloud run services describe payments-service --region=${_REGION} --format='value(status.url)')
+        gcloud run deploy web \
+          --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/web:${SHORT_SHA} \
+          --region=${_REGION} \
+          --platform=managed \
+          --set-env-vars="FLIGHTS_URL=$${FLIGHTS_URL},BOOKING_URL=$${BOOKING_URL},PAYMENTS_URL=$${PAYMENTS_URL}" \
+          --allow-unauthenticated \
+          --quiet
+    waitFor: ["deploy-booking"]
+
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/flights-service:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/booking-service:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/payments-service:${SHORT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/web:${SHORT_SHA}"
