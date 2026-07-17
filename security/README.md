@@ -118,7 +118,7 @@ npm run db:reset:fix       # 001 + 002, i.e. the fix
 npm run dev:all
 security/sast/run-sast.sh
 security/dast/run-dast.sh
-npx --workspace=qa playwright test double-booking.spec.ts   # should now PASS
+npm run test:e2e --workspace=qa -- double-booking.spec.ts   # should now PASS
 ```
 
 Expect: SAST concurrency finding gone (or annotated resolved), DAST double-booking control `PASS`.

@@ -35,7 +35,7 @@ Explain what that data represents."
 confirmed booking and one charged payment resulted. Run it against the current (buggy) code:
 
 ```bash
-npx --workspace=qa playwright test double-booking.spec.ts
+npm run test:e2e --workspace=qa -- double-booking.spec.ts
 ```
 
 **Expected right now: FAIL.** The assertion failure message names the actual booking count observed
@@ -103,7 +103,7 @@ two behaviors above. Keep steps 1, 3, 4 unchanged. Show me the full new file."
 
 ```bash
 npm run dev:booking     # restart booking-service to pick up your code change (or full dev:all)
-npx --workspace=qa playwright test double-booking.spec.ts
+npm run test:e2e --workspace=qa -- double-booking.spec.ts
 ```
 
 **Expected now: PASS.** Also re-run the full suite to confirm you didn't break the happy path:
