@@ -1,0 +1,24 @@
+{
+  "name": "flights-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AirAsia flights-service — read-only flight/seat API + seat booking mutation (port 3001).",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "14.2.35",
+    "pg": "^8.12.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.15",
+    "@types/pg": "^8.11.6",
+    "@types/react": "^18.3.4",
+    "typescript": "^5.5.4"
+  }
+}
