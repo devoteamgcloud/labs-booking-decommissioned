@@ -20,7 +20,7 @@
     "dev:booking": "npm run dev --workspace=booking-service",
     "dev:payments": "npm run dev --workspace=payments-service",
     "dev:web": "npm run dev --workspace=web --if-present",
-    "dev:all": "concurrently -n flights,booking,payments -c blue,green,magenta \"npm:dev:flights\" \"npm:dev:booking\" \"npm:dev:payments\"",
+    "dev:all": "concurrently -n flights,booking,payments,web -c blue,green,magenta,red \"npm:dev:flights\" \"npm:dev:booking\" \"npm:dev:payments\" \"npm:dev:web\"",
     "test:e2e": "npm run test:e2e --workspace=qa"
   },
   "devDependencies": {
