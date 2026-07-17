@@ -30,3 +30,6 @@ db/.pgdata/
 # security/sast/run-sast.sh and security/dast/run-dast.sh, don't commit stale ones).
 security/sast/report.json
 security/dast/report.json
+
+# SDD orchestration scratch (local only)
+.superpowers/
