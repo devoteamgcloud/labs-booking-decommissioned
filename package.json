@@ -1,0 +1,23 @@
+{
+  "name": "airasia-gemini-cli-labs-booking",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AirAsia flight-booking demo (Gemini CLI training labs) — monorepo root for flights/booking/payments services + web frontend.",
+  "workspaces": [
+    "services/*",
+    "web"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "bash db/migrate.sh",
+    "db:migrate:fix": "bash db/migrate.sh --with-fix",
+    "db:seed": "bash db/seed.sh",
+    "db:reset": "bash db/reset.sh",
+    "db:reset:fix": "bash db/reset.sh --with-fix",
+    "dev:flights": "npm run dev --workspace=services/flights --if-present",
+    "dev:booking": "npm run dev --workspace=services/booking --if-present",
+    "dev:payments": "npm run dev --workspace=services/payments --if-present",
+    "dev:web": "npm run dev --workspace=web --if-present"
+  }
+}

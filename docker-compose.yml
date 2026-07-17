@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: airasia-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: airasia
+      POSTGRES_USER: airasia
+      POSTGRES_PASSWORD: airasia
+    ports:
+      - "5432:5432"
+    volumes:
+      - airasia_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airasia -d airasia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  airasia_pg_data:
