@@ -33,3 +33,6 @@ security/dast/report.json
 
 # SDD orchestration scratch (local only)
 .superpowers/
+
+# Local worktrees
+.worktrees/
