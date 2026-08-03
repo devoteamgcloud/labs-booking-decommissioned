@@ -58,6 +58,11 @@ See `db/migrate.sh`, `db/seed.sh`, `db/reset.sh` for the underlying `psql` invoc
 `security/sast/run-sast.sh` / `security/dast/run-dast.sh` for the security scans (need the stack
 running for DAST).
 
+No Docker available? Use `npm run db:up:local && npm run db:reset:local` (or `db:reset:fix:local`)
+in place of `db:up`/`db:reset*` — `db/local.mjs` runs a real Postgres via the `embedded-postgres`
+npm package (real binary, no Docker), preserving the same race/lock/constraint semantics the lab
+depends on; see the README's "No Docker? Use the local Postgres fallback" section for details.
+
 ## GCP facts
 
 - Project: `YOUR_GCP_PROJECT_ID`. Region: `us-central1`.

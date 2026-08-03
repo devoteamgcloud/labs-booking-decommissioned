@@ -16,6 +16,10 @@
     "db:seed": "bash db/seed.sh",
     "db:reset": "bash db/reset.sh",
     "db:reset:fix": "bash db/reset.sh --with-fix",
+    "db:up:local": "node db/local.mjs up",
+    "db:reset:local": "node db/local.mjs reset",
+    "db:reset:fix:local": "node db/local.mjs reset --with-fix",
+    "db:down:local": "node db/local.mjs down",
     "dev:flights": "npm run dev --workspace=flights-service",
     "dev:booking": "npm run dev --workspace=booking-service",
     "dev:payments": "npm run dev --workspace=payments-service",
@@ -24,6 +28,7 @@
     "test:e2e": "npm run test:e2e --workspace=qa"
   },
   "devDependencies": {
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "embedded-postgres": "^18.4.0-beta.17"
   }
 }

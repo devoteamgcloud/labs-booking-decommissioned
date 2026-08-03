@@ -49,6 +49,33 @@ npm run db:reset:fix           # full reset, then 001 + 002, then seed
 
 See `db/migrate.sh`, `db/seed.sh`, `db/reset.sh` for the underlying `psql` commands.
 
+### No Docker? Use the local Postgres fallback
+
+If you don't have Docker, use `db/local.mjs` instead — it runs a *real* Postgres server locally via
+the `embedded-postgres` npm package (a real per-platform Postgres binary, no Docker required). This
+matters because the lab depends on real Postgres semantics (concurrent connections racing on
+check-then-insert, `SELECT ... FOR UPDATE`, the partial unique index in migration 002) that
+SQLite/PGlite would not reproduce faithfully.
+
+```bash
+cp .env.example .env              # DATABASE_URL etc.
+npm install                       # downloads a real Postgres binary for your platform (needs
+                                   # internet on first install)
+npm run db:up:local               # init (first run only) + start Postgres as a local daemon
+npm run db:reset:local            # drop+recreate schema, apply 001_init.sql, load seed data
+# or, for the fixed schema:
+npm run db:reset:fix:local        # drop+recreate schema, apply 001 + 002 (the fix), load seed data
+
+npm run dev:all                   # same as the Docker path from here on
+npm run test:e2e
+
+npm run db:down:local             # stop the local Postgres daemon when you're done
+```
+
+Everything else (`dev:all`, `test:e2e`, the persona docs) works identically once the database is up
+— only the `db:*:local` scripts differ from the Docker path above. Data lives in `.pgdata/`
+(gitignored) at the repo root.
+
 ## Running everything
 
 ```bash
