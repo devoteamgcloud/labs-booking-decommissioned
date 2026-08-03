@@ -53,56 +53,106 @@ WHERE (flight_id, seat_no) IN (
 );
 
 -- Seat AK6023-20260801 / 2A — two racing bookings
-INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-VALUES
-  ('11111111-1111-4111-8111-000000000001', 'AK6023-20260801', '2A', 'Ahmad Zulkifli', 'ahmad.zulkifli@example.com', 'economy', 199.00, 'MYR', 'confirmed'),
-  ('11111111-1111-4111-8111-000000000002', 'AK6023-20260801', '2A', 'Siti Aminah',    'siti.aminah@example.com',    'economy', 199.00, 'MYR', 'confirmed');
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_class c 
+    JOIN pg_namespace n ON n.oid = c.relnamespace 
+    WHERE c.relname = 'uq_bookings_seat_confirmed'
+  ) THEN
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('11111111-1111-4111-8111-000000000001', 'AK6023-20260801', '2A', 'Ahmad Zulkifli', 'ahmad.zulkifli@example.com', 'economy', 199.00, 'MYR', 'confirmed'),
+      ('11111111-1111-4111-8111-000000000002', 'AK6023-20260801', '2A', 'Siti Aminah',    'siti.aminah@example.com',    'economy', 199.00, 'MYR', 'confirmed');
 
-INSERT INTO payments (payment_id, booking_id, amount, currency, status)
-VALUES
-  ('11111111-aaaa-4aaa-8aaa-000000000001', '11111111-1111-4111-8111-000000000001', 199.00, 'MYR', 'charged'),
-  ('11111111-aaaa-4aaa-8aaa-000000000002', '11111111-1111-4111-8111-000000000002', 199.00, 'MYR', 'charged');
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('11111111-aaaa-4aaa-8aaa-000000000001', '11111111-1111-4111-8111-000000000001', 199.00, 'MYR', 'charged'),
+      ('11111111-aaaa-4aaa-8aaa-000000000002', '11111111-1111-4111-8111-000000000002', 199.00, 'MYR', 'charged');
 
--- Seat AK6023-20260801 / 2B — two racing bookings
-INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-VALUES
-  ('22222222-2222-4222-8222-000000000001', 'AK6023-20260801', '2B', 'Wei Ling Tan',   'wei.ling.tan@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
-  ('22222222-2222-4222-8222-000000000002', 'AK6023-20260801', '2B', 'Farah Izzati',   'farah.izzati@example.com',   'economy', 199.00, 'MYR', 'confirmed');
+    -- Seat AK6023-20260801 / 2B — two racing bookings
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('22222222-2222-4222-8222-000000000001', 'AK6023-20260801', '2B', 'Wei Ling Tan',   'wei.ling.tan@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
+      ('22222222-2222-4222-8222-000000000002', 'AK6023-20260801', '2B', 'Farah Izzati',   'farah.izzati@example.com',   'economy', 199.00, 'MYR', 'confirmed');
 
-INSERT INTO payments (payment_id, booking_id, amount, currency, status)
-VALUES
-  ('22222222-aaaa-4aaa-8aaa-000000000001', '22222222-2222-4222-8222-000000000001', 199.00, 'MYR', 'charged'),
-  ('22222222-aaaa-4aaa-8aaa-000000000002', '22222222-2222-4222-8222-000000000002', 199.00, 'MYR', 'charged');
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('22222222-aaaa-4aaa-8aaa-000000000001', '22222222-2222-4222-8222-000000000001', 199.00, 'MYR', 'charged'),
+      ('22222222-aaaa-4aaa-8aaa-000000000002', '22222222-2222-4222-8222-000000000002', 199.00, 'MYR', 'charged');
 
--- Seat AK6025-20260801 / 2A — two racing bookings
-INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-VALUES
-  ('33333333-3333-4333-8333-000000000001', 'AK6025-20260801', '2A', 'Rajesh Kumar',   'rajesh.kumar@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
-  ('33333333-3333-4333-8333-000000000002', 'AK6025-20260801', '2A', 'Nur Aisyah',     'nur.aisyah@example.com',     'economy', 199.00, 'MYR', 'confirmed');
+    -- Seat AK6025-20260801 / 2A — two racing bookings
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('33333333-3333-4333-8333-000000000001', 'AK6025-20260801', '2A', 'Rajesh Kumar',   'rajesh.kumar@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
+      ('33333333-3333-4333-8333-000000000002', 'AK6025-20260801', '2A', 'Nur Aisyah',     'nur.aisyah@example.com',     'economy', 199.00, 'MYR', 'confirmed');
 
-INSERT INTO payments (payment_id, booking_id, amount, currency, status)
-VALUES
-  ('33333333-aaaa-4aaa-8aaa-000000000001', '33333333-3333-4333-8333-000000000001', 199.00, 'MYR', 'charged'),
-  ('33333333-aaaa-4aaa-8aaa-000000000002', '33333333-3333-4333-8333-000000000002', 199.00, 'MYR', 'charged');
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('33333333-aaaa-4aaa-8aaa-000000000001', '33333333-3333-4333-8333-000000000001', 199.00, 'MYR', 'charged'),
+      ('33333333-aaaa-4aaa-8aaa-000000000002', '33333333-3333-4333-8333-000000000002', 199.00, 'MYR', 'charged');
 
--- Seat AK6025-20260801 / 2C — two racing bookings
-INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-VALUES
-  ('44444444-4444-4444-8444-000000000001', 'AK6025-20260801', '2C', 'Chong Wei Han',  'chong.wei.han@example.com',  'economy', 199.00, 'MYR', 'confirmed'),
-  ('44444444-4444-4444-8444-000000000002', 'AK6025-20260801', '2C', 'Aina Batrisyia', 'aina.batrisyia@example.com', 'economy', 199.00, 'MYR', 'confirmed');
+    -- Seat AK6025-20260801 / 2C — two racing bookings
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('44444444-4444-4444-8444-000000000001', 'AK6025-20260801', '2C', 'Chong Wei Han',  'chong.wei.han@example.com',  'economy', 199.00, 'MYR', 'confirmed'),
+      ('44444444-4444-4444-8444-000000000002', 'AK6025-20260801', '2C', 'Aina Batrisyia', 'aina.batrisyia@example.com', 'economy', 199.00, 'MYR', 'confirmed');
 
-INSERT INTO payments (payment_id, booking_id, amount, currency, status)
-VALUES
-  ('44444444-aaaa-4aaa-8aaa-000000000001', '44444444-4444-4444-8444-000000000001', 199.00, 'MYR', 'charged'),
-  ('44444444-aaaa-4aaa-8aaa-000000000002', '44444444-4444-4444-8444-000000000002', 199.00, 'MYR', 'charged');
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('44444444-aaaa-4aaa-8aaa-000000000001', '44444444-4444-4444-8444-000000000001', 199.00, 'MYR', 'charged'),
+      ('44444444-aaaa-4aaa-8aaa-000000000002', '44444444-4444-4444-8444-000000000002', 199.00, 'MYR', 'charged');
 
--- Seat QZ7510-20260801 / 2A — two racing bookings
-INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-VALUES
-  ('55555555-5555-4555-8555-000000000001', 'QZ7510-20260801', '2A', 'Budi Santoso',   'budi.santoso@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
-  ('55555555-5555-4555-8555-000000000002', 'QZ7510-20260801', '2A', 'Dewi Lestari',   'dewi.lestari@example.com',   'economy', 199.00, 'MYR', 'confirmed');
+    -- Seat QZ7510-20260801 / 2A — two racing bookings
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('55555555-5555-4555-8555-000000000001', 'QZ7510-20260801', '2A', 'Budi Santoso',   'budi.santoso@example.com',   'economy', 199.00, 'MYR', 'confirmed'),
+      ('55555555-5555-4555-8555-000000000002', 'QZ7510-20260801', '2A', 'Dewi Lestari',   'dewi.lestari@example.com',   'economy', 199.00, 'MYR', 'confirmed');
 
-INSERT INTO payments (payment_id, booking_id, amount, currency, status)
-VALUES
-  ('55555555-aaaa-4aaa-8aaa-000000000001', '55555555-5555-4555-8555-000000000001', 199.00, 'MYR', 'charged'),
-  ('55555555-aaaa-4aaa-8aaa-000000000002', '55555555-5555-4555-8555-000000000002', 199.00, 'MYR', 'charged');
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('55555555-aaaa-4aaa-8aaa-000000000001', '55555555-5555-4555-8555-000000000001', 199.00, 'MYR', 'charged'),
+      ('55555555-aaaa-4aaa-8aaa-000000000002', '55555555-5555-4555-8555-000000000002', 199.00, 'MYR', 'charged');
+  ELSE
+    -- If uniqueness constraint exists, only insert ONE confirmed booking per seat to prevent unique constraint violation
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('11111111-1111-4111-8111-000000000001', 'AK6023-20260801', '2A', 'Ahmad Zulkifli', 'ahmad.zulkifli@example.com', 'economy', 199.00, 'MYR', 'confirmed');
+
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('11111111-aaaa-4aaa-8aaa-000000000001', '11111111-1111-4111-8111-000000000001', 199.00, 'MYR', 'charged');
+
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('22222222-2222-4222-8222-000000000001', 'AK6023-20260801', '2B', 'Wei Ling Tan',   'wei.ling.tan@example.com',   'economy', 199.00, 'MYR', 'confirmed');
+
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('22222222-aaaa-4aaa-8aaa-000000000001', '22222222-2222-4222-8222-000000000001', 199.00, 'MYR', 'charged');
+
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('33333333-3333-4333-8333-000000000001', 'AK6025-20260801', '2A', 'Rajesh Kumar',   'rajesh.kumar@example.com',   'economy', 199.00, 'MYR', 'confirmed');
+
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('33333333-aaaa-4aaa-8aaa-000000000001', '33333333-3333-4333-8333-000000000001', 199.00, 'MYR', 'charged');
+
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('44444444-4444-4444-8444-000000000001', 'AK6025-20260801', '2C', 'Chong Wei Han',  'chong.wei.han@example.com',  'economy', 199.00, 'MYR', 'confirmed');
+
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('44444444-aaaa-4aaa-8aaa-000000000001', '44444444-4444-4444-8444-000000000001', 199.00, 'MYR', 'charged');
+
+    INSERT INTO bookings (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
+    VALUES
+      ('55555555-5555-4555-8555-000000000001', 'QZ7510-20260801', '2A', 'Budi Santoso',   'budi.santoso@example.com',   'economy', 199.00, 'MYR', 'confirmed');
+
+    INSERT INTO payments (payment_id, booking_id, amount, currency, status)
+    VALUES
+      ('55555555-aaaa-4aaa-8aaa-000000000001', '55555555-5555-4555-8555-000000000001', 199.00, 'MYR', 'charged');
+  END IF;
+END $$;

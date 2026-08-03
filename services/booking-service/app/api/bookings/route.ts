@@ -11,17 +11,11 @@ interface CreateBookingBody {
   passenger_name?: string;
   passenger_email?: string;
   fare_type?: string;
+  idempotency_key?: string;
 }
 
-// POST /api/bookings  body { flight_id, seat_no, passenger_name, passenger_email, fare_type }
+// POST /api/bookings  body { flight_id, seat_no, passenger_name, passenger_email, fare_type, idempotency_key }
 // -> { booking, payment } (201) or error.
-//
-// ⚠️ THIS IS THE SEEDED PRE-FIX (BUGGY) FLOW. Implemented deliberately with:
-//   - no database transaction wrapping the check + insert
-//   - no row lock (no SELECT ... FOR UPDATE)
-//   - no unique constraint on (flight_id, seat_no) for confirmed bookings
-// See db/migrations/002_fix_double_booking.sql for the fix (NOT applied by
-// default) and the GitHub issue for the training lab writeup.
 export async function POST(request: Request) {
   let body: CreateBookingBody;
   try {
@@ -38,6 +32,9 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  // Extract idempotency key from header or body
+  const idempotencyKey = request.headers.get("x-idempotency-key") || body.idempotency_key || null;
 
   // --- Step 1: read seat availability from flights-service. ---------------
   let seat: { seat_id: string; flight_id: string; seat_no: string; seat_class: string; status: string; price: string };
@@ -62,21 +59,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "seat is not available" }, { status: 409 });
   }
 
-  // ==========================================================================
-  // BUG: TOCTOU race window starts here.
-  //
-  // The availability check above (step 1) and the INSERT below (step 2) are
-  // two separate round-trips with NO transaction, NO row lock, and NO unique
-  // constraint on (flight_id, seat_no) to fall back on. If two requests for
-  // the same seat arrive concurrently, BOTH can read seat.status='available'
-  // above, and BOTH will proceed past this comment to insert a *confirmed*
-  // booking and charge a payment for the same seat. That is the seeded
-  // double-booking race condition this training lab is built around — do
-  // not "fix" this by adding a lock/transaction/unique-constraint check here;
-  // the fix is applied later via db/migrations/002_fix_double_booking.sql
-  // plus an idempotency key, as documented in the GitHub issue.
-  // ==========================================================================
-
   const amount = seat.price ?? null;
   if (amount === null || amount === undefined) {
     return NextResponse.json({ error: "unable to determine fare amount" }, { status: 500 });
@@ -86,20 +68,66 @@ export async function POST(request: Request) {
   const currency = "MYR";
   const fareType = fare_type || seat.seat_class || "economy";
 
-  // --- Step 2: INSERT booking row (status='confirmed'). No txn, no lock. ---
+  // --- Step 2: INSERT booking row using a transaction and connection client. ---
   let booking;
+  const client = await pool.connect();
   try {
-    const insertRes = await pool.query(
+    await client.query("BEGIN");
+
+    if (idempotencyKey) {
+      const existingRes = await client.query(
+        `SELECT booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status, created_at, updated_at, idempotency_key
+         FROM bookings WHERE idempotency_key = $1`,
+        [idempotencyKey]
+      );
+      if (existingRes.rows.length > 0) {
+        await client.query("COMMIT");
+        booking = existingRes.rows[0];
+        const paymentRes = await client.query(
+          `SELECT payment_id, booking_id, amount, currency, status, created_at
+           FROM payments WHERE booking_id = $1`,
+          [booking.booking_id]
+        );
+        const payment = paymentRes.rows[0] || null;
+        return NextResponse.json({ booking, payment }, { status: 200 });
+      }
+    }
+
+    const insertRes = await client.query(
       `INSERT INTO bookings
-         (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'confirmed')
-       RETURNING booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status, created_at, updated_at`,
-      [booking_id, flight_id, seat_no, passenger_name, passenger_email, fareType, amount, currency]
+         (booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'confirmed', $9)
+       RETURNING booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status, created_at, updated_at, idempotency_key`,
+      [booking_id, flight_id, seat_no, passenger_name, passenger_email, fareType, amount, currency, idempotencyKey]
     );
+    await client.query("COMMIT");
     booking = insertRes.rows[0];
-  } catch (err) {
-    console.error("failed to insert booking", err);
+  } catch (err: any) {
+    await client.query("ROLLBACK");
+    if (err.code === "23505") {
+      if (err.constraint === "uq_bookings_seat_confirmed") {
+        return NextResponse.json({ error: "seat is not available" }, { status: 409 });
+      }
+      if (err.constraint === "uq_bookings_idempotency") {
+        const existingRes = await pool.query(
+          `SELECT booking_id, flight_id, seat_no, passenger_name, passenger_email, fare_type, amount, currency, status, created_at, updated_at, idempotency_key
+           FROM bookings WHERE idempotency_key = $1`,
+          [idempotencyKey]
+        );
+        const booking = existingRes.rows[0];
+        const paymentRes = await pool.query(
+          `SELECT payment_id, booking_id, amount, currency, status, created_at
+           FROM payments WHERE booking_id = $1`,
+          [booking.booking_id]
+        );
+        const payment = paymentRes.rows[0] || null;
+        return NextResponse.json({ booking, payment }, { status: 200 });
+      }
+    }
+    console.error("failed to insert booking within transaction", err);
     return NextResponse.json({ error: "internal server error" }, { status: 500 });
+  } finally {
+    client.release();
   }
 
   // --- Step 3: charge via payments-service. ---------------------------------
